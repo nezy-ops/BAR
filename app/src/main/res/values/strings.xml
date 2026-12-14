@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BAR</string>
+    <string name="fg_notification_channel_name">BAR core</string>
+    <string name="fg_notification_channel_desc">Keeps BAR monitoring system events on this device</string>
+    <string name="fg_notification_title">BAR is running</string>
+    <string name="overlay_notification_channel_name">BAR overlay</string>
+</resources>

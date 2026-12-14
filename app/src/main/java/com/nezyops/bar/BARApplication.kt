@@ -1,0 +1,29 @@
+package com.nezyops.bar
+
+import android.app.Application
+import com.nezyops.bar.core.engine.BAREngine
+import com.nezyops.bar.core.errors.BARLog
+import com.nezyops.bar.core.errors.BARUncaughtExceptionHandler
+
+/**
+ * Process entry point. Creates the single [BAREngine] for the process and installs the
+ * guarded global crash handler (log + delegate — crashes are never swallowed).
+ */
+class BARApplication : Application() {
+
+    lateinit var engine: BAREngine
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        BARUncaughtExceptionHandler().install()
+        engine = BAREngine(applicationContext)
+        try {
+            engine.init()
+        } catch (t: Throwable) {
+            // A failed engine init must not take the whole process down with a bare stack:
+            // log it, and let the diagnostic screen / services surface the state.
+            BARLog.e("BAREngine.init failed", t)
+        }
+    }
+}

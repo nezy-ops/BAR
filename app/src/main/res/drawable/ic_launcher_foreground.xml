@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A single rounded bar: the BAR mark. Vector only, no text. -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M22,44h64a8,8 0,0 1,8 8v4a8,8 0,0 1,-8 8H22a8,8 0,0 1,-8 -8v-4a8,8 0,0 1,8 -8z" />
+    <path
+        android:fillColor="#111318"
+        android:pathData="M30,50h10v8H30zM47,50h10v8H47zM64,50h10v8H64z" />
+</vector>

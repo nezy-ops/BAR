@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Stage 1 intentionally has no final UI design (that is Stage 2).
+         A plain platform theme keeps the diagnostic screen readable until then. -->
+    <style name="Theme.BAR" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#111318</item>
+        <item name="android:colorAccent">#7DD3FC</item>
+    </style>
+</resources>
