@@ -72,6 +72,14 @@ class BAREngine(appContext: Context) {
 
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Stage 2 integration layer, attached by BARApplication after init.
+     * Nullable so Stage 1 behaviour is unchanged when integration is absent,
+     * and so shutdown can stop collectors before cancelling [scope].
+     */
+    @Volatile
+    var integration: com.nezyops.bar.integration.impl.BARIntegration? = null
+
     @Volatile
     var isInitialized: Boolean = false
         private set
@@ -155,6 +163,7 @@ class BAREngine(appContext: Context) {
 
     /** Full shutdown for process teardown/tests. The app's services do not call this on normal stops. */
     fun shutdown() {
+        runCatchingComponent("integration stop") { integration?.stop() }
         runCatchingComponent("island stop") { islandEngine.stop() }
         runCatchingComponent("media stop") { mediaMonitor.stop() }
         stopSystemProviders()

@@ -1,4 +1,50 @@
-# BAR — Stage 1: Core Application Engine & System Architecture
+# BAR — Stage 2: Application Integration & Middleware Layer
+
+BAR is a native Android system-customisation app (Kotlin). **Stage 1** built the core
+engine (below). **Stage 2 adds the integration/middleware layer** between that backend
+and the future Stage 3 frontend — no final UI is built in this stage.
+
+## Stage 2: what was added
+
+New package `integration/` (Android-free core + Android implementations):
+
+| Area | What |
+|---|---|
+| `model` | Frontend-facing immutable models (`BARApplicationModel`, `BARSystemModel`, `BARPermissionModel`, `BARNotificationModel`, `BARMediaModel`, `BARBatteryModel`, `BARIslandModel`, `BARStatusBarModel`, `BARSettingsModel`, `BARFeatureModel`, `BAREventModel`) + pure `FrontendMappers` from Stage 1 state. No Android types, Room entities, Binder types or Bitmaps cross this boundary |
+| `state` | `BARApplicationStateManager`: one central `StateFlow<BARApplicationModel>` snapshot, updated reactively; features recomputed on every change |
+| `repo` | Android-free repository interfaces: System, Notification, Media, Battery, Island, StatusBar, Settings, `PermissionStateProvider`, `LocalDataManager` |
+| `usecase` | One-responsibility use cases (InitialiseBAR, CheckShizukuConnection, CheckSystemCapabilities, CheckRequiredPermissions, Hide/RestoreStockStatusBar, ObserveNotifications/Media/Battery/SystemEvents, UpdateIsland/StatusBarConfiguration, Save/RestoreApplicationSettings, RestartBARServices, ResetApplicationConfiguration), all returning `BARResult` |
+| `bridge` | `BAREventBridge`: backend events → frontend events (unique id, type, timestamp, source module, filtered data), type-filtered leak-safe subscriptions, bounded backend-id dedup, notification received/updated/removed lifecycle, media started/paused/resumed/stopped/track-changed from `MediaMonitor` snapshots, sanitised data (titles/text/SSIDs stripped) |
+| `config` | `BARConfigurationManager`: validated flat configuration persisted locally in Room under `cfg2.*` keys, schema v2 migration from v1, local JSON import/export, reset-to-defaults; every accepted change is pushed to backend sink (island/media toggles, notification gates/exclusions, Stage 1 theme row) |
+| `feature` | `BARFeatureManager`: honest availability for every feature (Available / Unavailable / PermissionRequired / ShizukuRequired / UnsupportedDevice / TemporarilyUnavailable / DisabledByUser / Error). Stage 3/4/5 rendering reports TemporarilyUnavailable — never Available |
+| `error` | `BARResult`/`BARFailure` with stable codes, user messages and sanitised diagnostics; `ErrorTranslator` for backend throwables |
+| `facade` | `BARFacade` — the single frontend entry point from the spec (application/system/permissions/status bar/island/notifications/media/battery/settings + restart, export/import, reset-data, clear-history). The frontend never touches Shizuku, Android services, Room, NotificationListenerService or MediaSessionManager directly |
+| `impl` | Android repositories over the live Stage 1 engine (no parallel stores, no fakes), `RoomConfigurationStore`, `BackendConfigurationSink`, `AndroidLocalDataManager`, and `BARIntegration` wiring (attached by `BARApplication`, stopped by `BAREngine.shutdown`) |
+
+Small real Stage 1 hooks added for Stage 2 wiring: `MediaMonitor.sendCommand`
+(PLAY/PAUSE/PLAY_PAUSE/NEXT/PREVIOUS/STOP via the real `MediaController`, honest
+failure with no session), `NotificationRegistry` exclusion/enabled gates enforced in
+`BARNotificationService.register`, `DynamicIslandEngine` island/media toggles, and
+`BAREngine.integration` attachment point.
+
+**Honest boundaries in Stage 2**
+
+- `requestPermission`: Shizuku shows the real prompt; notification-access/overlay
+  return OPEN_SYSTEM_SETTINGS with instructions; POST_NOTIFICATIONS returns
+  RUNTIME_PERMISSION_IN_ACTIVITY; accessibility returns NOT_SUPPORTED (BAR
+  deliberately never uses it). Nothing is reported granted falsely.
+- Media: only `hasArtwork` is exposed; artwork bitmap decoding/display is a Stage 3
+  decision. Media commands fail with MEDIA_ERROR when no session exists.
+- Stock-bar hide/restore availability depends on Shizuku binder/permission, user
+  toggles and capability support; controller failures map to structured failures
+  with the verified read-back message — never fake success.
+- Resetting application data resets configuration and clears local event history +
+  the in-memory notification registry, but deliberately preserves the saved
+  `policy_control` restore point (restore must stay possible) and the exclusions
+  table. Unrelated Android settings are never modified.
+- Everything remains local: no accounts, no login, no cloud, no Firebase/Supabase,
+  no mandatory internet.
+
 
 BAR is a native Android system-customisation app (Kotlin) that will replace the stock
 status bar with a custom system information layer and provide a Dynamic Island.
@@ -6,7 +52,8 @@ status bar with a custom system information layer and provide a Dynamic Island.
 permission detection, stock-status-bar management logic, custom-status-bar *data
 providers*, the Dynamic Island *event* engine, notification/media/charging integration,
 background services, Room + DataStore, error handling and tests. No final UI is designed
-in this stage (Stage 2), and the Dynamic Island is not rendered yet (Stage 3).
+in Stage 1, and the Dynamic Island is not rendered yet (Stage 3). Stage 2 (above)
+connects all of it behind `BARFacade` without building that UI.
 
 Target device: Xiaomi Redmi A3 (Android 16, 3 GB RAM, ARM 32-bit userspace) —
 `armeabi-v7a` first, `arm64-v8a` also packaged. No root required.
@@ -77,7 +124,7 @@ history stores an allow-list of safe fields only (enforced in `BARRepository`).
 ```
 
 GitHub Actions (`.github/workflows/android.yml`) runs the unit tests, builds the debug
-APK, and uploads it as the `BAR-stage1-debug-apk` artifact.
+APK, and uploads it as the `BAR-stage2-debug-apk` artifact.
 
 ## Testing
 
@@ -88,6 +135,14 @@ APK, and uploads it as the `BAR-stage1-debug-apk` artifact.
   Verified locally on 14 Dec 2026: `./gradlew testDebugUnitTest assembleDebug` —
   BUILD SUCCESSFUL, **25 unit tests, 0 failures**, debug APK produced
   (`com.nezyops.bar.debug`, minSdk 26, targetSdk 36, `armeabi-v7a` + `arm64-v8a`).
+- **Stage 2 unit tests** (added in this stage, 62 new, JVM only): error translation,
+  configuration validation/persistence/migration/import-export/reset, event-bridge
+  mapping/lifecycle/media classification/dedup/filtering/sanitisation, feature
+  availability, central state derivation, frontend mappers, and `BARFacade`/use-case
+  behaviour against **fake repositories — simulated backends, not on-device tests**.
+  Verified locally on 14 Dec 2026: `./gradlew testDebugUnitTest assembleDebug
+  assembleDebugAndroidTest` — BUILD SUCCESSFUL, **87 unit tests total, 0 failures**,
+  debug APK 3.4 MB (`com.nezyops.bar.debug`, versionName `0.2.0-stage2`).
 - **Instrumented tests** (`androidTest`): Room in-memory round-trips for all entities and
   the v1→v2 migration declaration. `assembleDebugAndroidTest` verified locally on
   14 Dec 2026 (compiles/packages green); actually *running* them needs a device/emulator:
@@ -100,7 +155,8 @@ APK, and uploads it as the `BAR-stage1-debug-apk` artifact.
 
 ## Stage map
 
-- Stage 2: complete BAR interface and navigation
+- Stage 2: application integration & middleware layer (this stage)
+- Stage 3: complete BAR interface and navigation / Dynamic Island rendering
 - Stage 3: Dynamic Island rendering, animations and interactions
 - Stage 4: custom status bar rendering and system integration
 - Stage 5: themes, visual customisation and advanced settings

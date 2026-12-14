@@ -67,6 +67,9 @@ class BARNotificationService : NotificationListenerService() {
     }
 
     private fun register(sbn: StatusBarNotification, publish: Boolean) {
+        // Stage 2 gate: excluded packages / disabled notifications are not
+        // tracked and produce no island/bridge events.
+        if (!engine.notificationRegistry.accepts(sbn.packageName)) return
         val entry = entryFrom(sbn)
         val changed = engine.notificationRegistry.onPosted(entry)
         if (publish && changed) {

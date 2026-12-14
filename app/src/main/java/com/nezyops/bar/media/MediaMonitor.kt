@@ -50,6 +50,9 @@ object MediaMath {
  *
  * Only this app's own ui would have controls via [playPausePrimary]; Stage 3 decides presentation.
  */
+/** Transport commands sendable to the primary media session (Stage 2 facade). */
+enum class MediaTransportCommand { PLAY, PAUSE, PLAY_PAUSE, NEXT, PREVIOUS, STOP }
+
 class MediaMonitor(
     private val context: Context,
     private val bus: BAREventBus
@@ -121,15 +124,30 @@ class MediaMonitor(
     }
 
     /** Real transport control for the primary session. Returns false when there is none. */
-    fun playPausePrimary(): Boolean {
+    fun playPausePrimary(): Boolean = sendCommand(MediaTransportCommand.PLAY_PAUSE)
+
+    /**
+     * Sends [command] to the primary session through its real MediaController
+     * transport controls. Returns false when there is no session/controller or
+     * Android refuses the command — callers must not claim success then.
+     */
+    fun sendCommand(command: MediaTransportCommand): Boolean {
         val primary = MediaMath.primaryOf(statesByPackage.values.toList()) ?: return false
         val controller = controllers[primary.packageName] ?: return false
         return try {
-            if (primary.isPlaying) controller.transportControls.pause()
-            else controller.transportControls.play()
+            when (command) {
+                MediaTransportCommand.PLAY -> controller.transportControls.play()
+                MediaTransportCommand.PAUSE -> controller.transportControls.pause()
+                MediaTransportCommand.PLAY_PAUSE ->
+                    if (primary.isPlaying) controller.transportControls.pause()
+                    else controller.transportControls.play()
+                MediaTransportCommand.NEXT -> controller.transportControls.skipToNext()
+                MediaTransportCommand.PREVIOUS -> controller.transportControls.skipToPrevious()
+                MediaTransportCommand.STOP -> controller.transportControls.stop()
+            }
             true
         } catch (t: Throwable) {
-            BARLog.e("MediaMonitor play/pause failed", t)
+            BARLog.e("MediaMonitor command $command failed", t)
             false
         }
     }

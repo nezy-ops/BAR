@@ -92,6 +92,29 @@ class DynamicIslandEngine(
     private val _state = MutableStateFlow(IslandUiState())
     val state: StateFlow<IslandUiState> = _state.asStateFlow()
 
+    /**
+     * Stage 2 user toggles pushed by the configuration sink. Turning the island
+     * off clears all items (battery state still updates); turning media items
+     * off removes the music item. Runtime-only: settings persistence is owned
+     * by BARConfigurationManager.
+     */
+    @Volatile
+    var islandEnabled: Boolean = true
+        set(value) {
+            field = value
+            if (!value) {
+                synchronized(lock) { items = emptyList() }
+                recompute()
+            }
+        }
+
+    @Volatile
+    var mediaItemsEnabled: Boolean = true
+        set(value) {
+            field = value
+            if (!value) removeItem(MEDIA_SOURCE_KEY)
+        }
+
     private val lock = Any()
     private var items: List<IslandItem> = emptyList()
     private var subscription: Subscription? = null
@@ -232,7 +255,11 @@ class DynamicIslandEngine(
         val media = mediaState()
         val pkg = media.packageName
         if (pkg == null || (media.title.isNullOrBlank() && !media.isPlaying)) {
-            removeItem("media")
+            removeItem(MEDIA_SOURCE_KEY)
+            return
+        }
+        if (!mediaItemsEnabled) {
+            removeItem(MEDIA_SOURCE_KEY)
             return
         }
         upsertItem(
@@ -241,7 +268,7 @@ class DynamicIslandEngine(
                 heading = media.title?.takeIf { it.isNotBlank() } ?: "Now playing",
                 detail = listOfNotNull(media.artist, if (media.isPlaying) "Playing" else "Paused")
                     .joinToString(" · "),
-                sourceKey = "media",
+                sourceKey = MEDIA_SOURCE_KEY,
                 priority = if (media.isPlaying) 45 else 30,
                 createdMs = media.updatedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
                 packageName = pkg
@@ -257,6 +284,10 @@ class DynamicIslandEngine(
     }
 
     private fun upsertItem(item: IslandItem) {
+        if (!islandEnabled) {
+            recompute()
+            return
+        }
         synchronized(lock) { items = IslandQueue.upsert(items, item) }
         recompute()
     }
@@ -278,6 +309,8 @@ class DynamicIslandEngine(
     }
 
     companion object {
+        const val MEDIA_SOURCE_KEY = "media"
+
         fun notificationSourceKey(packageName: String, notificationId: Int?): String =
             "notification:$packageName:${notificationId ?: "unknown"}"
     }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Stage 1 diagnostic screen. NOT the final BAR interface (that is Stage 2):
+ * Stage 1 diagnostic screen. NOT the final BAR interface (that is Stage 3):
  * it shows real engine/permission/capability state and exposes real start/stop
  * and permission-setting actions. No fake values anywhere.
  */

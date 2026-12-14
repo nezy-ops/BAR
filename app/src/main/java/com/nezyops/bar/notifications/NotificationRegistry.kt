@@ -67,6 +67,43 @@ class NotificationRegistry {
     private val lock = Any()
     private val byKey = LinkedHashMap<String, ActiveNotification>()
 
+    /**
+     * Stage 2 gates pushed by the integration layer: packages excluded in Room
+     * are never tracked, and disabling notifications purges everything tracked.
+     * In-memory mirrors only — Room `app_exclusions` stays the source of truth.
+     */
+    @Volatile
+    var excludedPackages: Set<String> = emptySet()
+        private set
+
+    @Volatile
+    var notificationsEnabled: Boolean = true
+        private set
+
+    fun setExcludedPackages(packages: Set<String>) {
+        excludedPackages = packages.toSet()
+        if (packages.isEmpty()) return
+        synchronized(lock) {
+            byKey.entries.removeIf { it.value.packageName in packages }
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        notificationsEnabled = enabled
+        if (!enabled) synchronized(lock) { byKey.clear() }
+    }
+
+    fun isExcluded(packageName: String): Boolean = packageName in excludedPackages
+
+    /** True when a notification from [packageName] may be tracked right now. */
+    fun accepts(packageName: String): Boolean =
+        notificationsEnabled && packageName !in excludedPackages
+
+    /** Drops every tracked entry for [packageName] (used when it becomes excluded). */
+    fun removePackage(packageName: String) = synchronized(lock) {
+        byKey.entries.removeIf { it.value.packageName == packageName }
+    }
+
     fun onPosted(entry: ActiveNotification): Boolean = synchronized(lock) {
         val previous = byKey[entry.key]
         byKey[entry.key] = entry
