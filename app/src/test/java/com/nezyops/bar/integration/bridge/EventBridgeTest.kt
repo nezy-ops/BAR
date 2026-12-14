@@ -34,6 +34,15 @@ class EventBridgeTest {
         }
         suspend fun settle() { delay(80) }
 
+        /** Waits until [predicate] holds for the received events (up to 5s). */
+        suspend fun awaitReceived(predicate: (List<BAREventModel>) -> Boolean) {
+            var waitedMs = 0
+            while (!predicate(received) && waitedMs < 5_000) {
+                delay(10)
+                waitedMs += 10
+            }
+        }
+
         /** Waits until the collector is actually subscribed (SharedFlow has no replay). */
         suspend fun awaitSubscriber() {
             var waitedMs = 0
@@ -74,6 +83,7 @@ class EventBridgeTest {
         assertEquals(BridgeEventType.NOTIFICATION_REMOVED, removed.single().type)
 
         bridge.onBackendEvent(event(BAREventType.NOTIFICATION_POSTED, mapOf("package" to "com.a", "notification_id" to "7")))
+        collector.awaitReceived { it.any { e -> e.type == BridgeEventType.NOTIFICATION_RECEIVED } }
         assertTrue(collector.received.any { it.type == BridgeEventType.NOTIFICATION_RECEIVED })
     }
 
@@ -220,7 +230,12 @@ class EventBridgeTest {
         }
         bridge.onBackendEvent(event(BAREventType.BATTERY_CHANGED, mapOf("level" to "9")))
         bridge.onBackendEvent(event(BAREventType.CHARGER_CONNECTED))
-        delay(120)
+        var waitedForEventMs = 0
+        while (got.isEmpty() && waitedForEventMs < 5_000) {
+            delay(10)
+            waitedForEventMs += 10
+        }
+        delay(50)
         subscription.close()
         scope.cancel()
         assertEquals(listOf(BridgeEventType.CHARGING_STARTED), got)
