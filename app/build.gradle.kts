@@ -12,8 +12,8 @@ android {
         applicationId = "com.nezyops.bar"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0-stage2"
+        versionCode = 3
+        versionName = "0.3.0-stage3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Redmi A3 is 32-bit userspace: ship armeabi-v7a first, arm64 where the device supports it.

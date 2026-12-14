@@ -33,6 +33,15 @@ class EventBridgeTest {
             bridge.events.collect { received.add(it) }
         }
         suspend fun settle() { delay(80) }
+
+        /** Waits until the collector is actually subscribed (SharedFlow has no replay). */
+        suspend fun awaitSubscriber() {
+            var waitedMs = 0
+            while (bridge.subscriberCount.value == 0 && waitedMs < 5_000) {
+                delay(10)
+                waitedMs += 10
+            }
+        }
         fun close() { scope.cancel() }
     }
 
@@ -40,6 +49,7 @@ class EventBridgeTest {
         val bridge = BAREventBridge(clockMs = { 5_000L })
         val collector = Collector(bridge)
         try {
+            collector.awaitSubscriber()
             block(bridge, collector)
             collector.settle()
         } finally {
@@ -203,6 +213,11 @@ class EventBridgeTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val got = mutableListOf<BridgeEventType>()
         val subscription = bridge.subscribe(scope, setOf(BridgeEventType.CHARGING_STARTED)) { got.add(it.type) }
+        var waitedMs = 0
+        while (bridge.subscriberCount.value == 0 && waitedMs < 5_000) {
+            delay(10)
+            waitedMs += 10
+        }
         bridge.onBackendEvent(event(BAREventType.BATTERY_CHANGED, mapOf("level" to "9")))
         bridge.onBackendEvent(event(BAREventType.CHARGER_CONNECTED))
         delay(120)

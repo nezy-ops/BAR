@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -54,6 +55,9 @@ class BAREventBridge(
 
     /** All bridge events (unfiltered). Use [subscribe] for filtered, owned subscriptions. */
     val events: SharedFlow<BAREventModel> = _events.asSharedFlow()
+
+    /** Active collector count (diagnostics/tests). Real, from the underlying flow. */
+    val subscriberCount: StateFlow<Int> get() = _events.subscriptionCount
 
     private val processedBackendIds: MutableSet<String> =
         ConcurrentHashMap.newKeySet<String>()

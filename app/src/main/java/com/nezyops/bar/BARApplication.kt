@@ -5,6 +5,7 @@ import com.nezyops.bar.core.engine.BAREngine
 import com.nezyops.bar.core.errors.BARLog
 import com.nezyops.bar.core.errors.BARUncaughtExceptionHandler
 import com.nezyops.bar.integration.impl.BARIntegration
+import com.nezyops.bar.ui.theme.BARThemeStore
 
 /**
  * Process entry point. Creates the single [BAREngine] for the process and installs the
@@ -15,10 +16,15 @@ class BARApplication : Application() {
     lateinit var engine: BAREngine
         private set
 
+    /** Stage 3 local frontend store (themes + frontend prefs, on-device only). */
+    lateinit var themeStore: BARThemeStore
+        private set
+
     override fun onCreate() {
         super.onCreate()
         BARUncaughtExceptionHandler().install()
         engine = BAREngine(applicationContext)
+        themeStore = BARThemeStore(applicationContext)
         try {
             engine.init()
         } catch (t: Throwable) {

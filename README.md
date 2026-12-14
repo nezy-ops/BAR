@@ -1,50 +1,39 @@
-# BAR — Stage 2: Application Integration & Middleware Layer
+# BAR — Stage 3: Complete Frontend, UI/UX & Customisation System
 
 BAR is a native Android system-customisation app (Kotlin). **Stage 1** built the core
-engine (below). **Stage 2 adds the integration/middleware layer** between that backend
-and the future Stage 3 frontend — no final UI is built in this stage.
+engine. **Stage 2** added the integration/middleware layer (`BARFacade`). **Stage 3 adds
+the complete frontend** on top of both — it does not replace them.
 
-## Stage 2: what was added
+## Stage 3: what was added
 
-New package `integration/` (Android-free core + Android implementations):
+New package `ui/` (Android Views built programmatically around an existing
+`android.app.Activity` — no new UI dependency, keeps the APK light for the Redmi A3):
 
 | Area | What |
 |---|---|
-| `model` | Frontend-facing immutable models (`BARApplicationModel`, `BARSystemModel`, `BARPermissionModel`, `BARNotificationModel`, `BARMediaModel`, `BARBatteryModel`, `BARIslandModel`, `BARStatusBarModel`, `BARSettingsModel`, `BARFeatureModel`, `BAREventModel`) + pure `FrontendMappers` from Stage 1 state. No Android types, Room entities, Binder types or Bitmaps cross this boundary |
-| `state` | `BARApplicationStateManager`: one central `StateFlow<BARApplicationModel>` snapshot, updated reactively; features recomputed on every change |
-| `repo` | Android-free repository interfaces: System, Notification, Media, Battery, Island, StatusBar, Settings, `PermissionStateProvider`, `LocalDataManager` |
-| `usecase` | One-responsibility use cases (InitialiseBAR, CheckShizukuConnection, CheckSystemCapabilities, CheckRequiredPermissions, Hide/RestoreStockStatusBar, ObserveNotifications/Media/Battery/SystemEvents, UpdateIsland/StatusBarConfiguration, Save/RestoreApplicationSettings, RestartBARServices, ResetApplicationConfiguration), all returning `BARResult` |
-| `bridge` | `BAREventBridge`: backend events → frontend events (unique id, type, timestamp, source module, filtered data), type-filtered leak-safe subscriptions, bounded backend-id dedup, notification received/updated/removed lifecycle, media started/paused/resumed/stopped/track-changed from `MediaMonitor` snapshots, sanitised data (titles/text/SSIDs stripped) |
-| `config` | `BARConfigurationManager`: validated flat configuration persisted locally in Room under `cfg2.*` keys, schema v2 migration from v1, local JSON import/export, reset-to-defaults; every accepted change is pushed to backend sink (island/media toggles, notification gates/exclusions, Stage 1 theme row) |
-| `feature` | `BARFeatureManager`: honest availability for every feature (Available / Unavailable / PermissionRequired / ShizukuRequired / UnsupportedDevice / TemporarilyUnavailable / DisabledByUser / Error). Stage 3/4/5 rendering reports TemporarilyUnavailable — never Available |
-| `error` | `BARResult`/`BARFailure` with stable codes, user messages and sanitised diagnostics; `ErrorTranslator` for backend throwables |
-| `facade` | `BARFacade` — the single frontend entry point from the spec (application/system/permissions/status bar/island/notifications/media/battery/settings + restart, export/import, reset-data, clear-history). The frontend never touches Shizuku, Android services, Room, NotificationListenerService or MediaSessionManager directly |
-| `impl` | Android repositories over the live Stage 1 engine (no parallel stores, no fakes), `RoomConfigurationStore`, `BackendConfigurationSink`, `AndroidLocalDataManager`, and `BARIntegration` wiring (attached by `BARApplication`, stopped by `BAREngine.shutdown`) |
+| `MainActivity` | Five equal bottom tabs — **Home · Island · Status Bar · Themes · Settings** — with selected-state pill, back-to-Home navigation, and tab state preserved (all five screens stay alive). All data comes through Stage 2 `BARFacade`; app-level Enable/Disable BAR stays the Stage 1 core-service start/stop. |
+| `ui/theme` | **Global theme engine.** `BARVisualTheme` is a complete design system (colours, effects, shape, spacing, depth, animation), not a background colour. Four genuinely different systems: **Neumorphism** (soft raised/recessed monochromatic surfaces, light-direction edges), **Glassmorphism** (translucent panels, bright thin borders, glow, gradient wash), **Liquid Glass** (deeper translucency + a *simulated* diagonal reflective highlight — Android has no physical refraction API used here, and the UI says so), **Apple Modern** (flat, spacious, pill/rounded, strong hierarchy; exact presets **Snow #F5F5F7 · Midnight #1D1D1F · Silver #AAAAAA · Electric Blue #007AFF**). Built-in presets per system + default BAR palette (`#0B0D10`/`#55C8FF`/…). |
+| `ui/theme` (store) | Local-only DataStore storage (`bar_frontend`): custom themes, active theme id, frontend-only prefs. Themes persist across restarts; **export/import as local text via clipboard**; duplicate/rename/edit/delete/reset. No accounts, no cloud. |
+| `ui/screens/ThemesScreen` | Four system cards with live mini-previews, per-system presets (**Preview** vs **Apply**), My Themes management, and a **Custom Theme Builder** (colours/effects/shape/animation sliders + live preview + Save/Apply/Reset/Cancel). Applying a theme restyles every screen, card, button, the bottom nav, dialogs/menus we build, and both previews. |
+| `ui/preview` | `BARPreviewEngine` (pure): simulated Island states (Idle/Notification/Music/Charging/Expanded/Timer/Incoming call/Multiple) are always labelled **SIMULATED PREVIEW**; real content from `BARFacade` is labelled **LIVE**. Preview chips never send real events. |
+| `ui/screens/HomeScreen` | Real device info, Shizuku/notification-access/overlay/stock-bar/services states (unknown shown as unknown), live Island + custom status-bar previews, feature overview, quick actions (Enable/Disable BAR, customise shortcuts, Themes, Permissions). |
+| `ui/screens/IslandScreen` | Preview state chips; shape sliders with numeric values + reset (corner radius saves via `BARFacade`); appearance (colours via a real colour picker, transparency, blur, border, shadow, glow, brightness, presets); animation (global on/off + duration via facade, per-type preview toggles); behaviour (auto-expansion, priority, durations, multiple-event modes, tap/long-press/swipe/dismissal); modules — notifications (real list), music (real session + Play/Pause/Next/Previous through the facade), charging (real battery), timers (**simulated only, labelled** — no timer backend yet), calls (**unavailable, labelled** — Android call data is not exposed to BAR). |
+| `ui/screens/StatusBarScreen` | Live preview (real clock + real battery, updates every second); Left/Centre/Right/Hidden section assignment per element, move-up/down ordering, spacing/icon/text size/padding/height/alignment; clock (12/24h, seconds, date, validated custom format, font, size); battery (icon style, percentage + charging via facade, colour, low-battery warning on the *real* level); network (Wi-Fi/mobile/signal/Bluetooth/DND/location toggles — network *type* is not exposed by Android to BAR and is **not faked**); appearance; stock-bar integration (**Check compatibility / Check Shizuku / Hide / Restore / Verify**) with confirmations and verified read-back messages only. |
+| `ui/screens/SettingsScreen` | Collapsible categories: **General** (Enable BAR, start-on-boot follows it, system language, theme shortcut, default screen, island/notification toggles), **Permissions** (real states + correct next step per kind; Shizuku prompt, system settings, runtime notification permission), **Behaviour** (battery-optimisation guidance, restart services), **Appearance** (global design style, accent picker, Android 12+ system dynamic colour, light/dark/system, animation), **Performance** (**Performance / Balanced / High Quality** modes + reduce animations/blur/battery-saving — caps blur/shadow/gradient/depth in rendering), **Storage and data** (real local counts, export/import settings text, reset preferences, clear event history), **About BAR** (real version, device compatibility, licences, diagnostics). No account settings. |
+| `ui/frontend` | `BARFrontendPrefs`: frontend-only values with no Stage 2 field (Island shape beyond corner radius, status-bar layout, performance mode, default tab…). Values that *do* have a Stage 2 field save through `BARFacade.updateSettings`. Pure encode/decode, locally persisted. |
 
-Small real Stage 1 hooks added for Stage 2 wiring: `MediaMonitor.sendCommand`
-(PLAY/PAUSE/PLAY_PAUSE/NEXT/PREVIOUS/STOP via the real `MediaController`, honest
-failure with no session), `NotificationRegistry` exclusion/enabled gates enforced in
-`BARNotificationService.register`, `DynamicIslandEngine` island/media toggles, and
-`BAREngine.integration` attachment point.
+**Honest boundaries in Stage 3**
 
-**Honest boundaries in Stage 2**
+- Simulated previews are labelled and never trigger system operations; live previews use `BARFacade` snapshots.
+- Timers = simulated only (no timer backend). Calls = unavailable (no call data exposed). Network type/connectivity detail = not shown/faked.
+- Blur/glass effects are capped by Performance mode; a live overlay window with real background blur is a later rendering stage — previews show transparency/border/shadow honestly.
+- Stock-bar hide/restore still only report success from the Stage 1 controller's verified read-back. **Restore is always reachable from the Status Bar tab.**
+- Everything stays local: no accounts, login, registration, cloud, Firebase/Supabase, subscriptions, or mandatory internet.
+- Stage 4 has **not** been started.
 
-- `requestPermission`: Shizuku shows the real prompt; notification-access/overlay
-  return OPEN_SYSTEM_SETTINGS with instructions; POST_NOTIFICATIONS returns
-  RUNTIME_PERMISSION_IN_ACTIVITY; accessibility returns NOT_SUPPORTED (BAR
-  deliberately never uses it). Nothing is reported granted falsely.
-- Media: only `hasArtwork` is exposed; artwork bitmap decoding/display is a Stage 3
-  decision. Media commands fail with MEDIA_ERROR when no session exists.
-- Stock-bar hide/restore availability depends on Shizuku binder/permission, user
-  toggles and capability support; controller failures map to structured failures
-  with the verified read-back message — never fake success.
-- Resetting application data resets configuration and clears local event history +
-  the in-memory notification registry, but deliberately preserves the saved
-  `policy_control` restore point (restore must stay possible) and the exclusions
-  table. Unrelated Android settings are never modified.
-- Everything remains local: no accounts, no login, no cloud, no Firebase/Supabase,
-  no mandatory internet.
+Build: `./gradlew testDebugUnitTest assembleDebug` (debug APK: redmi A3 ABIs `armeabi-v7a` + `arm64-v8a`).
 
+---
 
 BAR is a native Android system-customisation app (Kotlin) that will replace the stock
 status bar with a custom system information layer and provide a Dynamic Island.
